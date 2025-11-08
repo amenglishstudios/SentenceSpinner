@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FrameSpin — Sentence Starter Spinner</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --card:#10161d; --ink:#e8eef6; --muted:#9fb3c8; --accent:#5dd4b6; --accent-2:#8ab6ff;
+      --border:#213041;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial; color:var(--ink);
+      background:linear-gradient(180deg,#0b0f14, #0d1420 40%, #0b0f14);
+      min-height:100svh; display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .app{
+      width:min(980px,100%); display:grid; gap:16px; grid-template-columns:1fr 1fr;
+    }
+    header{
+      grid-column:1/-1; display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+    }
+    h1{font-size:22px; margin:0}
+    .muted{color:var(--muted); font-size:14px}
+    .card{
+      background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px; box-shadow:0 10px 30px #0004;
+    }
+    label{display:block; font-size:13px; color:var(--muted); margin-bottom:8px}
+    textarea{
+      width:100%; min-height:180px; background:#0c131b; color:var(--ink); border:1px solid var(--border);
+      border-radius:12px; padding:12px; resize:vertical; line-height:1.4; outline:none;
+    }
+    .row{display:flex; gap:8px; flex-wrap:wrap}
+    button{
+      appearance:none; border:none; padding:10px 14px; border-radius:12px; font-weight:600; cursor:pointer;
+      background:#0f1a26; color:var(--ink); border:1px solid var(--border); transition:transform .03s ease, border-color .2s ease;
+    }
+    button:hover{border-color:#2d4056}
+    button:active{transform:translateY(1px)}
+    .btn-primary{background:linear-gradient(180deg,var(--accent-2),#4d90ff); color:#041422; border:none}
+    .btn-accent{background:linear-gradient(180deg,#63e5ca,var(--accent)); color:#08221b; border:none}
+    .result{
+      font-size:22px; line-height:1.35; padding:16px; border-radius:14px; background:#0b131c; border:1px dashed #2a3b50;
+      min-height:84px;
+    }
+    .hint{font-size:13px; color:var(--muted); margin-top:8px}
+    .grid{display:grid; gap:16px}
+    @media (max-width:840px){ .app{grid-template-columns:1fr} }
+    .pill{display:inline-block; font-size:12px; padding:4px 8px; border-radius:999px; background:#0f1a26; border:1px solid var(--border); color:var(--muted)}
+    .footer{grid-column:1/-1; text-align:center; color:var(--muted); font-size:12px}
+    .small{font-size:12px}
+    .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:#091018; border:1px solid #203144; padding:1px 6px; border-radius:6px; font-size:.9em}
+  </style>
+</head>
+<body>
+  <main class="app" role="main">
+    <header>
+      <div>
+        <h1>FrameSpin</h1>
+        <div class="muted">A tiny sentence-starter spinner for MLLs — replace <span class="pill">___</span> with words.</div>
+      </div>
+      <div class="row">
+        <button id="btnSpin" class="btn-primary">🎲 Spin</button>
+        <button id="btnSpeak" title="Speak result"><span aria-hidden="true">🔊</span> Speak</button>
+        <button id="btnCopy" title="Copy to clipboard">📄 Copy</button>
+        <button id="btnSave" class="btn-accent" title="Save lists in this browser">💾 Save</button>
+        <button id="btnReset" title="Reset to defaults">↺ Reset</button>
+      </div>
+    </header>
+
+    <section class="card grid" aria-labelledby="framesLabel">
+      <div>
+        <label id="framesLabel" for="frames">Sentence frames (one per line). Use <span class="pill">___</span> for blanks.</label>
+        <textarea id="frames" spellcheck="false"></textarea>
+        <div class="hint">Examples:  
+          • <span class="small">In my opinion, ___ because ___.</span>  
+          • <span class="small">First, ___; next, ___; then, ___; finally, ___.</span>  
+          • <span class="small">I agree with ___ that ___, but ___.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card grid" aria-labelledby="wordsLabel">
+      <div>
+        <label id="wordsLabel" for="words">Word bank (one per line). Use topic words, names, places, or transitions.</label>
+        <textarea id="words" spellcheck="false"></textarea>
+        <div class="hint">Tip: Keep sets by unit (e.g., <em>plot, setting, conflict, theme</em> or <em>photosynthesis, energy, chloroplast</em>).</div>
+      </div>
+    </section>
+
+    <section class="card grid" aria-live="polite" aria-atomic="true">
+      <div class="row" style="justify-content:space-between; align-items:center">
+        <div class="muted">Result</div>
+        <div class="pill small">Keyboard: <span class="kbd">S</span> spin · <span class="kbd">C</span> copy · <span class="kbd">V</span> speak</div>
+      </div>
+      <div id="result" class="result"></div>
+      <div id="framesUsed" class="hint"></div>
+    </section>
+
+    <div class="footer">Frames & words are stored locally in your browser. No data leaves your device.</div>
+  </main>
+
+  <script>
+    const framesEl = document.getElementById('frames');
+    const wordsEl  = document.getElementById('words');
+    const resultEl = document.getElementById('result');
+    const usedEl   = document.getElementById('framesUsed');
+
+    const BTN = (id) => document.getElementById(id);
+    const storeKey = 'framespin:v1';
+
+    const defaults = {
+      frames: [
+        "In my opinion, ___ because ___.",
+        "The main idea is ___, and the key detail is ___.",
+        "First, ___; next, ___; then, ___; finally, ___.",
+        "I agree with ___ that ___, but ___.",
+        "The author shows ___ by using ___.",
+        "I used to think ___, but now I think ___ because ___."
+      ],
+      words: [
+        "the setting", "the character", "conflict", "theme", "because", "for example",
+        "however", "in addition", "at first", "later", "finally",
+        "courage", "friendship", "problem", "solution", "evidence", "opinion"
+      ]
+    };
+
+    function load(){
+      const raw = localStorage.getItem(storeKey);
+      let data;
+      try { data = raw ? JSON.parse(raw) : defaults; } catch { data = defaults; }
+      framesEl.value = data.frames.join('\n');
+      wordsEl.value  = data.words.join('\n');
+      if(!raw) save(); // seed on first load
+    }
+
+    function save(){
+      const frames = parseLines(framesEl.value);
+      const words  = parseLines(wordsEl.value);
+      localStorage.setItem(storeKey, JSON.stringify({frames, words}));
+      pulse(BTN('btnSave'));
+    }
+
+    function resetAll(){
+      localStorage.removeItem(storeKey);
+      load();
+      say("Defaults restored.");
+    }
+
+    function parseLines(t){
+      return t.split('\n').map(s => s.trim()).filter(Boolean);
+    }
+
+    function sample(arr){
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function spin(){
+      const frames = parseLines(framesEl.value);
+      const words  = parseLines(wordsEl.value);
+      if(frames.length === 0 || words.length === 0){
+        resultEl.textContent = "Add at least one frame and one word to spin.";
+        usedEl.textContent = "";
+        return;
+      }
+      const frame = sample(frames);
+      // Count blanks "___"
+      const blanks = (frame.match(/___/g) || []).length;
+      let chosen = [];
+      for(let i=0;i<Math.max(1, blanks);i++){
+        // avoid simple duplicates when possible
+        let next;
+        let guard=0;
+        do { next = sample(words); guard++; } while(chosen.includes(next) && guard < 5);
+        chosen.push(next);
+      }
+      let filled = frame;
+      if(blanks>0){
+        chosen.forEach(w => filled = filled.replace('___', w));
+      } else {
+        filled = frame.endsWith('.') ? frame.slice(0,-1) + ' ' + chosen[0] + '.' : frame + ' ' + chosen[0];
+      }
+      resultEl.textContent = filled;
+      usedEl.textContent = `Frame: “${frame}” · Inserted: ${chosen.join(', ')}`;
+      flash(resultEl);
+    }
+
+    // UX helpers
+    function flash(el){
+      el.animate([{background:'#0b131c'},{background:'#0d1a26'},{background:'#0b131c'}],{duration:400});
+    }
+    function pulse(btn){
+      btn.animate([{transform:'scale(1)'},{transform:'scale(1.04)'},{transform:'scale(1)'}],{duration:180});
+    }
+    function say(msg){
+      usedEl.textContent = msg;
+      usedEl.animate([{opacity:.7},{opacity:1}],{duration:200});
+    }
+
+    // Clipboard + TTS
+    async function copyResult(){
+      const text = resultEl.textContent.trim();
+      if(!text) return;
+      try{
+        await navigator.clipboard.writeText(text);
+        say("Copied!");
+      }catch{ say("Copy failed (clipboard permissions)."); }
+    }
+
+    function speakResult(){
+      const text = resultEl.textContent.trim();
+      if(!text) return;
+      try{
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 0.95; u.pitch = 1; u.lang = 'en-US';
+        speechSynthesis.speak(u);
+      }catch{ /* no-op if not supported */ }
+    }
+
+    // Bindings
+    BTN('btnSpin').addEventListener('click', spin);
+    BTN('btnCopy').addEventListener('click', copyResult);
+    BTN('btnSpeak').addEventListener('click', speakResult);
+    BTN('btnSave').addEventListener('click', save);
+    BTN('btnReset').addEventListener('click', resetAll);
+    document.addEventListener('keydown', (e)=>{
+      if(e.key.toLowerCase()==='s') spin();
+      if(e.key.toLowerCase()==='c') copyResult();
+      if(e.key.toLowerCase()==='v') speakResult();
+    });
+
+    load();
+    spin(); // show something on first load
+  </script>
+</body>
+</html>
